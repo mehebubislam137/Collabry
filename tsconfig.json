@@ -17,9 +17,15 @@
     "allowJs": true,
     "jsx": "react-jsx",
     "paths": {
-      "@/*": [
-        "./*"
-      ]
+      "@/*": ["./*"],
+      "@src/*": ["./src/*"],
+      "@ui/*": ["./src/components/ui/*"],
+      "@views/*": ["./src/views/*"],
+      "@domain/*": ["./src/domain/*"],
+      "@context/*": ["./src/context/*"],
+      "@lib/*": ["./src/lib/*"],
+      "@styles/*": ["./src/styles/*"],
+      "@server/*": ["./server/*"]
     },
     "allowImportingTsExtensions": true,
     "noEmit": true

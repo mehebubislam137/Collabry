@@ -31,7 +31,19 @@ export default defineConfig(() => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
+        '@src': path.resolve(__dirname, 'src'),
+        '@ui': path.resolve(__dirname, 'src/components/ui'),
+        '@views': path.resolve(__dirname, 'src/views'),
+        '@domain': path.resolve(__dirname, 'src/domain'),
+        '@context': path.resolve(__dirname, 'src/context'),
+        '@lib': path.resolve(__dirname, 'src/lib'),
+        '@styles': path.resolve(__dirname, 'src/styles'),
+        '@server': path.resolve(__dirname, 'server'),
       },
+    },
+    build: {
+      target: 'es2022',
+      sourcemap: false,
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
