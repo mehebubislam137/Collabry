@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User as FirebaseUser } from 'firebase/auth';
 import { io, type Socket } from 'socket.io-client';
+import { apiUrl, clientEnv } from '@lib/env';
 import { auth, googleAuthProvider } from '../lib/firebase';
 import {
   loadUserPostsFromFirestore,
@@ -628,7 +629,7 @@ export function CollabryProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!enteredWorkspace) return;
     const socket = io({
-      path: '/socket.io',
+      path: clientEnv.wsPath,
       transports: ['websocket', 'polling'],
       reconnectionAttempts: 5,
     });
@@ -741,7 +742,7 @@ export function CollabryProvider({ children }: { children: React.ReactNode }) {
   const signOutUser = useCallback(async () => {
     try {
       if (authBearerToken) {
-        void fetch('/api/v1/auth/logout', {
+        void fetch(apiUrl('/auth/logout'), {
           method: 'POST',
           headers: { Authorization: `Bearer ${authBearerToken}` },
         }).catch(() => {});

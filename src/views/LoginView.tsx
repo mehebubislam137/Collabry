@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { useCollabry, type ThemePreference } from '../context/CollabryContext';
 import { BrandMark, Button, Card, Field, Input, StateBanner } from '../components/ui';
+import { apiUrl, clientEnv } from '@lib/env';
+import { APP_METADATA } from '@styles/tokens';
 
 type AuthMode = 'LOGIN' | 'SIGNUP';
 type SignupStep = 'IDENTIFIER' | 'OTP' | 'PASSWORD';
@@ -87,7 +89,7 @@ export function LoginView() {
     setLoginError(null);
     setLoginSubmitting(true);
     try {
-      const res = await fetch('/api/v1/auth/login', {
+      const res = await fetch(apiUrl('/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -126,7 +128,7 @@ export function LoginView() {
     setAlreadyRegisteredHint(false);
     setSignupSubmitting(true);
     try {
-      const res = await fetch('/api/v1/auth/otp/request', {
+      const res = await fetch(apiUrl('/auth/otp/request'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ identifier: cleaned }),
@@ -162,7 +164,7 @@ export function LoginView() {
     setSignupError(null);
     setSignupSubmitting(true);
     try {
-      const res = await fetch('/api/v1/auth/otp/verify', {
+      const res = await fetch(apiUrl('/auth/otp/verify'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -207,7 +209,7 @@ export function LoginView() {
     setSignupError(null);
     setSignupSubmitting(true);
     try {
-      const res = await fetch('/api/v1/auth/register', {
+      const res = await fetch(apiUrl('/auth/register'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -287,10 +289,10 @@ export function LoginView() {
             <BrandMark size={44} />
             <div>
               <h1 className="text-[22px] font-bold tracking-tight text-[var(--foreground)]">
-                COLLABRY
+                {clientEnv.appName}
               </h1>
               <p className="text-[13px] text-[var(--muted-foreground)] mt-0.5">
-                Connect. Collaborate. Grow.
+                {APP_METADATA.tagline}
               </p>
             </div>
           </div>

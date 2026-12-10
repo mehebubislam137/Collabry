@@ -2,6 +2,8 @@
 @import "./styles/tokens.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
+@custom-variant compact (&:where([data-density="compact"], [data-density="compact"] *));
+@custom-variant reduced-motion (&:where([data-reduce-motion="true"], [data-reduce-motion="true"] *));
 
 @theme inline {
   --color-background: var(--background);
@@ -18,12 +20,22 @@
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-text: var(--primary-text);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-brand-purple: var(--brand-purple);
+  --color-brand-deep: var(--brand-deep);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-light: var(--brand-light);
+  --color-brand-tint: var(--brand-tint);
   --color-destructive: var(--destructive);
+  --color-destructive-subtle: var(--destructive-subtle);
   --color-success: var(--success);
+  --color-success-subtle: var(--success-subtle);
   --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
   --color-info: var(--info);
+  --color-info-subtle: var(--info-subtle);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
   --radius-control: var(--radius-control);

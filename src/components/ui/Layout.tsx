@@ -89,3 +89,22 @@ export function Section({
 export function Divider({ className }: { className?: string }) {
   return <hr className={cn('border-0 border-t border-[var(--border)]', className)} />;
 }
+
+export function SurfaceGrid({
+  columns = 3,
+  children,
+  className,
+}: {
+  columns?: 2 | 3 | 4;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  const colClass =
+    columns === 2
+      ? 'grid-cols-1 md:grid-cols-2'
+      : columns === 4
+        ? 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4'
+        : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
+  return <div className={cn('grid gap-4 items-start', colClass, className)}>{children}</div>;
+}
+

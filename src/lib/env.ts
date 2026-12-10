@@ -26,3 +26,8 @@ export function resolveClientEnv(
 }
 
 export const clientEnv: ClientEnvConfig = resolveClientEnv();
+
+export function apiUrl(endpointPath: string, env: ClientEnvConfig = clientEnv): string {
+  const normalized = endpointPath.startsWith('/') ? endpointPath : `/${endpointPath}`;
+  return `${env.apiBaseUrl}${normalized}`;
+}
