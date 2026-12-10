@@ -8,6 +8,7 @@ import {
 import {
   buildOtpEmailContent,
   buildOtpSmsContent,
+  buildTwilioSmsPayload,
   createOtpDeliveryProvider,
   escapeHtml,
   type OtpDeliveryProvider,
@@ -219,6 +220,16 @@ test('OTP email and SMS templates format and escape safely', () => {
   const sms = buildOtpSmsContent('482910', 5);
   assert.ok(sms.includes('482910'));
   assert.ok(sms.includes('5 minutes'));
+
+  const twilioPayload = buildTwilioSmsPayload({
+    to: '+91 98765-43210',
+    from: '+15005550006',
+    code: '482910',
+    expiresInMinutes: 5,
+  });
+  assert.equal(twilioPayload.get('To'), '+919876543210');
+  assert.equal(twilioPayload.get('From'), '+15005550006');
+  assert.equal(twilioPayload.get('Body'), sms);
 });
 
 test('SMTP, Resend, and Twilio OTP delivery adapters dispatch real payloads and handle upstream failures cleanly', async () => {
@@ -431,15 +442,23 @@ test('Express /api/v1/auth endpoints dispatch real OTPs without HTTP leakage, en
     });
     assert.equal(meRes.status, 200);
 
-    // 5. OpenAPI spec documents the auth delivery endpoints
+    // 5. OpenAPI spec documents the auth delivery endpoints and component schemas
     const openApiRes = await fetch(`${baseUrl}/openapi.json`);
     assert.equal(openApiRes.status, 200);
-    const spec = (await openApiRes.json()) as { paths: Record<string, unknown> };
+    const spec = (await openApiRes.json()) as {
+      paths: Record<string, unknown>;
+      components: { schemas: Record<string, unknown> };
+    };
     assert.ok('/auth/delivery-status' in spec.paths);
     assert.ok('/auth/otp/request' in spec.paths);
     assert.ok('/auth/otp/verify' in spec.paths);
     assert.ok('/auth/register' in spec.paths);
     assert.ok('/auth/login' in spec.paths);
+    assert.ok('OtpDeliveryStatus' in spec.components.schemas);
+    assert.ok('OtpRequestInput' in spec.components.schemas);
+    assert.ok('OtpRequestResponse' in spec.components.schemas);
+    assert.ok('OtpVerifyInput' in spec.components.schemas);
+    assert.ok('OtpVerifyResponse' in spec.components.schemas);
   } finally {
     server.close();
   }

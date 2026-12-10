@@ -100,6 +100,20 @@ export function buildOtpSmsContent(code: string, expiresInMinutes: number): stri
   return `Your COLLABRY verification code is ${code}. It expires in ${expiresInMinutes} minutes. Never share this code.`;
 }
 
+export function buildTwilioSmsPayload(input: {
+  to: string;
+  from: string;
+  code: string;
+  expiresInMinutes: number;
+}): URLSearchParams {
+  const normalizedTo = input.to.trim().replace(/[\s\-().]/g, '');
+  return new URLSearchParams({
+    To: normalizedTo,
+    From: input.from.trim(),
+    Body: buildOtpSmsContent(input.code, input.expiresInMinutes),
+  });
+}
+
 export interface SmtpMailSender {
   sendMail(options: {
     from: string;
@@ -234,10 +248,11 @@ export function createOtpDeliveryProvider(
           const authHeader = Buffer.from(
             `${config.TWILIO_ACCOUNT_SID}:${config.TWILIO_AUTH_TOKEN}`,
           ).toString('base64');
-          const formBody = new URLSearchParams({
-            To: payload.recipient,
-            From: config.TWILIO_FROM_NUMBER,
-            Body: buildOtpSmsContent(payload.code, payload.expiresInMinutes),
+          const formBody = buildTwilioSmsPayload({
+            to: payload.recipient,
+            from: config.TWILIO_FROM_NUMBER,
+            code: payload.code,
+            expiresInMinutes: payload.expiresInMinutes,
           });
           const endpoint = `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(config.TWILIO_ACCOUNT_SID)}/Messages.json`;
           const response = await fetchImpl(endpoint, {

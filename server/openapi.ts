@@ -14,7 +14,14 @@ export function buildOpenApiSpec() {
           summary: 'Check email (SMTP/Resend) and SMS (Twilio) OTP delivery readiness (zero secrets exposed)',
           operationId: 'getAuthDeliveryStatus',
           responses: {
-            '200': { description: 'Configured status and active provider names for email and SMS OTP delivery.' },
+            '200': {
+              description: 'Configured status and active provider names for email and SMS OTP delivery.',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/OtpDeliveryStatus' },
+                },
+              },
+            },
           },
         },
       },
@@ -22,8 +29,23 @@ export function buildOpenApiSpec() {
         post: {
           summary: 'Dispatch a 6-digit verification OTP to the user email inbox or mobile phone (never returned in HTTP response)',
           operationId: 'requestSignupOtp',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/OtpRequestInput' },
+              },
+            },
+          },
           responses: {
-            '200': { description: 'OTP dispatched via configured email or SMS provider.' },
+            '200': {
+              description: 'OTP dispatched via configured email or SMS provider.',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/OtpRequestResponse' },
+                },
+              },
+            },
             '400': { $ref: '#/components/responses/ErrorResponse' },
             '409': { $ref: '#/components/responses/ErrorResponse' },
             '429': { $ref: '#/components/responses/ErrorResponse' },
@@ -36,8 +58,23 @@ export function buildOpenApiSpec() {
         post: {
           summary: 'Verify a 6-digit OTP and issue a short-lived single-use verification ticket',
           operationId: 'verifySignupOtp',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/OtpVerifyInput' },
+              },
+            },
+          },
           responses: {
-            '200': { description: 'OTP verified; single-use registration ticket issued.' },
+            '200': {
+              description: 'OTP verified; single-use registration ticket issued.',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/OtpVerifyResponse' },
+                },
+              },
+            },
             '400': { $ref: '#/components/responses/ErrorResponse' },
             '429': { $ref: '#/components/responses/ErrorResponse' },
           },
@@ -142,6 +179,67 @@ export function buildOpenApiSpec() {
     },
     components: {
       schemas: {
+        OtpDeliveryStatus: {
+          type: 'object',
+          required: ['emailConfigured', 'emailProvider', 'smsConfigured', 'smsProvider'],
+          properties: {
+            emailConfigured: { type: 'boolean' },
+            emailProvider: { type: ['string', 'null'], enum: ['SMTP', 'RESEND', null] },
+            smsConfigured: { type: 'boolean' },
+            smsProvider: { type: ['string', 'null'], enum: ['TWILIO', null] },
+          },
+        },
+        OtpRequestInput: {
+          type: 'object',
+          required: ['identifier'],
+          properties: {
+            identifier: {
+              type: 'string',
+              minLength: 3,
+              maxLength: 254,
+              description: 'Email address or 10-15 digit mobile number (E.164 recommended for SMS).',
+            },
+          },
+        },
+        OtpRequestResponse: {
+          type: 'object',
+          required: [
+            'identifier',
+            'displayIdentifier',
+            'channel',
+            'expiresInSeconds',
+            'cooldownSeconds',
+            'deliveryProvider',
+            'message',
+          ],
+          properties: {
+            identifier: { type: 'string' },
+            displayIdentifier: { type: 'string' },
+            channel: { type: 'string', enum: ['EMAIL', 'PHONE'] },
+            expiresInSeconds: { type: 'integer' },
+            cooldownSeconds: { type: 'integer' },
+            deliveryProvider: { type: 'string' },
+            message: { type: 'string' },
+          },
+        },
+        OtpVerifyInput: {
+          type: 'object',
+          required: ['identifier', 'code'],
+          properties: {
+            identifier: { type: 'string', minLength: 3, maxLength: 254 },
+            code: { type: 'string', pattern: '^[0-9]{6}$' },
+          },
+        },
+        OtpVerifyResponse: {
+          type: 'object',
+          required: ['verificationToken', 'identifier', 'displayIdentifier', 'channel'],
+          properties: {
+            verificationToken: { type: 'string' },
+            identifier: { type: 'string' },
+            displayIdentifier: { type: 'string' },
+            channel: { type: 'string', enum: ['EMAIL', 'PHONE'] },
+          },
+        },
         ApiError: {
           type: 'object',
           required: ['error'],
