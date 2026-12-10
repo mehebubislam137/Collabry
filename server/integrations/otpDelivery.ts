@@ -96,8 +96,17 @@ export function buildOtpEmailContent(code: string, expiresInMinutes: number): {
   return { subject, text, html };
 }
 
+function sanitizePhoneForTwilio(raw: string): string {
+  const trimmed = raw.trim();
+  const hasLeadingPlus = trimmed.startsWith('+');
+  const digitsOnly = trimmed.replace(/[^0-9]/g, '');
+  return hasLeadingPlus ? `+${digitsOnly}` : digitsOnly;
+}
+
 export function buildOtpSmsContent(code: string, expiresInMinutes: number): string {
-  return `Your COLLABRY verification code is ${code}. It expires in ${expiresInMinutes} minutes. Never share this code.`;
+  const safeCode = code.trim();
+  const safeMinutes = Math.max(1, Math.round(expiresInMinutes));
+  return `Your COLLABRY verification code is ${safeCode}. It expires in ${safeMinutes} minutes. Never share this code.`;
 }
 
 export function buildTwilioSmsPayload(input: {
@@ -106,10 +115,9 @@ export function buildTwilioSmsPayload(input: {
   code: string;
   expiresInMinutes: number;
 }): URLSearchParams {
-  const normalizedTo = input.to.trim().replace(/[\s\-().]/g, '');
   return new URLSearchParams({
-    To: normalizedTo,
-    From: input.from.trim(),
+    To: sanitizePhoneForTwilio(input.to),
+    From: sanitizePhoneForTwilio(input.from),
     Body: buildOtpSmsContent(input.code, input.expiresInMinutes),
   });
 }

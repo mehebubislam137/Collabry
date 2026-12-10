@@ -222,9 +222,9 @@ test('OTP email and SMS templates format and escape safely', () => {
   assert.ok(sms.includes('5 minutes'));
 
   const twilioPayload = buildTwilioSmsPayload({
-    to: '+91 98765-43210',
-    from: '+15005550006',
-    code: '482910',
+    to: '+91 (98765)-43210',
+    from: '+1 (500) 555-0006',
+    code: ' 482910 ',
     expiresInMinutes: 5,
   });
   assert.equal(twilioPayload.get('To'), '+919876543210');
@@ -362,6 +362,7 @@ test('SMTP, Resend, and Twilio OTP delivery adapters dispatch real payloads and 
 });
 
 test('Express /api/v1/auth endpoints dispatch real OTPs without HTTP leakage, enforce cooldown, and document OpenAPI', async () => {
+  const { default: http } = await import('node:http');
   const { default: express } = await import('express');
   const { createApiRouter } = await import('../server/modules/apiRouter.ts');
   const spy = createMockDeliverySpy();
@@ -381,10 +382,11 @@ test('Express /api/v1/auth endpoints dispatch real OTPs without HTTP leakage, en
     }),
   );
 
-  const server = app.listen(0);
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
   const address = server.address();
-  const port = typeof address === 'object' && address ? address.port : 0;
-  const baseUrl = `http://127.0.0.1:${port}/api/v1`;
+  assert.ok(address && typeof address === 'object');
+  const baseUrl = `http://127.0.0.1:${address.port}/api/v1`;
 
   try {
     // 1. Delivery status reports configured providers cleanly
@@ -442,6 +444,27 @@ test('Express /api/v1/auth endpoints dispatch real OTPs without HTTP leakage, en
     });
     assert.equal(meRes.status, 200);
 
+    const logoutRes = await fetch(`${baseUrl}/auth/logout`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${regJson.token}` },
+    });
+    assert.equal(logoutRes.status, 200);
+
+    const meAfterLogout = await fetch(`${baseUrl}/auth/me`, {
+      headers: { Authorization: `Bearer ${regJson.token}` },
+    });
+    assert.equal(meAfterLogout.status, 401);
+
+    const loginRes = await fetch(`${baseUrl}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        identifier: 'http.tester@collabry.dev',
+        password: 'SecurePassword99',
+      }),
+    });
+    assert.equal(loginRes.status, 200);
+
     // 5. OpenAPI spec documents the auth delivery endpoints and component schemas
     const openApiRes = await fetch(`${baseUrl}/openapi.json`);
     assert.equal(openApiRes.status, 200);
@@ -460,7 +483,9 @@ test('Express /api/v1/auth endpoints dispatch real OTPs without HTTP leakage, en
     assert.ok('OtpVerifyInput' in spec.components.schemas);
     assert.ok('OtpVerifyResponse' in spec.components.schemas);
   } finally {
-    server.close();
+    await new Promise<void>((resolve, reject) =>
+      server.close((err) => (err ? reject(err) : resolve())),
+    );
   }
 });
 
