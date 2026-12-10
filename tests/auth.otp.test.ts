@@ -217,9 +217,11 @@ test('OTP email and SMS templates format and escape safely', () => {
   assert.ok(email.html.includes('482910'));
   assert.ok(email.html.includes('5 minutes'));
 
-  const sms = buildOtpSmsContent('482910', 5);
+  const sms = buildOtpSmsContent(' 482910 ', 5);
   assert.ok(sms.includes('482910'));
   assert.ok(sms.includes('5 minutes'));
+  assert.ok(buildOtpSmsContent('482910', 0).includes('1 minutes'));
+  assert.ok(buildOtpSmsContent('482910', Number.NaN).includes('5 minutes'));
 
   const twilioPayload = buildTwilioSmsPayload({
     to: '+91 (98765)-43210',
@@ -230,6 +232,23 @@ test('OTP email and SMS templates format and escape safely', () => {
   assert.equal(twilioPayload.get('To'), '+919876543210');
   assert.equal(twilioPayload.get('From'), '+15005550006');
   assert.equal(twilioPayload.get('Body'), sms);
+
+  assert.throws(() =>
+    buildTwilioSmsPayload({
+      to: 'invalid',
+      from: '+15005550006',
+      code: '482910',
+      expiresInMinutes: 5,
+    }),
+  );
+  assert.throws(() =>
+    buildTwilioSmsPayload({
+      to: '+919876543210',
+      from: '+',
+      code: '482910',
+      expiresInMinutes: 5,
+    }),
+  );
 });
 
 test('SMTP, Resend, and Twilio OTP delivery adapters dispatch real payloads and handle upstream failures cleanly', async () => {

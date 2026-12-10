@@ -96,16 +96,21 @@ export function buildOtpEmailContent(code: string, expiresInMinutes: number): {
   return { subject, text, html };
 }
 
-function sanitizePhoneForTwilio(raw: string): string {
+const TWILIO_PHONE_RE = /^\+?[0-9]{7,15}$/;
+
+export function sanitizePhoneForTwilio(raw: string): string {
   const trimmed = raw.trim();
   const hasLeadingPlus = trimmed.startsWith('+');
   const digitsOnly = trimmed.replace(/[^0-9]/g, '');
+  if (!digitsOnly) return '';
   return hasLeadingPlus ? `+${digitsOnly}` : digitsOnly;
 }
 
 export function buildOtpSmsContent(code: string, expiresInMinutes: number): string {
   const safeCode = code.trim();
-  const safeMinutes = Math.max(1, Math.round(expiresInMinutes));
+  const safeMinutes = Number.isFinite(expiresInMinutes)
+    ? Math.max(1, Math.round(expiresInMinutes))
+    : 5;
   return `Your COLLABRY verification code is ${safeCode}. It expires in ${safeMinutes} minutes. Never share this code.`;
 }
 
@@ -115,9 +120,17 @@ export function buildTwilioSmsPayload(input: {
   code: string;
   expiresInMinutes: number;
 }): URLSearchParams {
+  const to = sanitizePhoneForTwilio(input.to);
+  const from = sanitizePhoneForTwilio(input.from);
+  if (!TWILIO_PHONE_RE.test(to)) {
+    throw new Error('Invalid recipient phone number for SMS OTP delivery.');
+  }
+  if (!TWILIO_PHONE_RE.test(from)) {
+    throw new Error('Invalid sender phone number for SMS OTP delivery.');
+  }
   return new URLSearchParams({
-    To: sanitizePhoneForTwilio(input.to),
-    From: sanitizePhoneForTwilio(input.from),
+    To: to,
+    From: from,
     Body: buildOtpSmsContent(input.code, input.expiresInMinutes),
   });
 }
