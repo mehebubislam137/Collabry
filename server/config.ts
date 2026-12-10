@@ -48,6 +48,24 @@ const envSchema = z.object({
 
   // Sentry
   SENTRY_DSN: optionalNonEmpty,
+
+  // Real Email OTP Delivery (SMTP or Resend)
+  SMTP_HOST: optionalNonEmpty,
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).optional(),
+  SMTP_SECURE: z
+    .string()
+    .optional()
+    .transform((v) => (v ? v.trim().toLowerCase() === 'true' : undefined)),
+  SMTP_USER: optionalNonEmpty,
+  SMTP_PASS: optionalNonEmpty,
+  SMTP_FROM: optionalNonEmpty,
+  RESEND_API_KEY: optionalNonEmpty,
+  OTP_EMAIL_FROM: optionalNonEmpty,
+
+  // Real SMS OTP Delivery (Twilio)
+  TWILIO_ACCOUNT_SID: optionalNonEmpty,
+  TWILIO_AUTH_TOKEN: optionalNonEmpty,
+  TWILIO_FROM_NUMBER: optionalNonEmpty,
 });
 
 export type ServerConfig = z.infer<typeof envSchema>;
@@ -103,6 +121,11 @@ export function getIntegrationStatuses(config: ServerConfig): Record<string, Int
   const hasLiveKit = Boolean(config.LIVEKIT_URL && config.LIVEKIT_API_KEY && config.LIVEKIT_API_SECRET);
   const hasGitHub = Boolean(config.GITHUB_APP_ID && config.GITHUB_WEBHOOK_SECRET);
   const hasSentry = Boolean(config.SENTRY_DSN);
+  const hasSmtp = Boolean(config.SMTP_HOST && config.SMTP_USER && config.SMTP_PASS);
+  const hasResend = Boolean(config.RESEND_API_KEY && (config.OTP_EMAIL_FROM || config.SMTP_FROM));
+  const hasTwilio = Boolean(
+    config.TWILIO_ACCOUNT_SID && config.TWILIO_AUTH_TOKEN && config.TWILIO_FROM_NUMBER,
+  );
 
   return {
     firestorePersistence: {
@@ -112,6 +135,18 @@ export function getIntegrationStatuses(config: ServerConfig): Record<string, Int
     realtimeSocketIO: {
       status: 'ACTIVE',
       mode: 'Socket.IO WebSocket / Polling gateway on Port 3000',
+    },
+    emailOtpDelivery: {
+      status: hasSmtp || hasResend ? 'ACTIVE' : 'REQUIRES_CONFIGURATION',
+      mode: hasSmtp ? 'SMTP (Nodemailer)' : hasResend ? 'Resend Transactional Email API' : undefined,
+      requiredEnv: ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM'],
+      note: 'Sends real 6-digit OTP verification emails directly to the user inbox via SMTP or Resend.',
+    },
+    smsOtpDelivery: {
+      status: hasTwilio ? 'ACTIVE' : 'REQUIRES_CONFIGURATION',
+      mode: hasTwilio ? 'Twilio SMS API' : undefined,
+      requiredEnv: ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM_NUMBER'],
+      note: 'Sends real 6-digit OTP verification SMS messages to verified mobile numbers.',
     },
     neonPostgresPrisma: {
       status: hasPostgres ? 'CONFIGURED' : 'REQUIRES_CONFIGURATION',

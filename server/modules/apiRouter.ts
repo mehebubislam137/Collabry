@@ -5,6 +5,7 @@ import { getAllowedCorsOrigins, getIntegrationStatuses, loadServerConfig, type S
 import { createLiveKitProvider } from '../integrations/livekit.ts';
 import { createR2StorageProvider } from '../integrations/r2Storage.ts';
 import { createSentryTracker } from '../integrations/sentry.ts';
+import { createOtpDeliveryProvider } from '../integrations/otpDelivery.ts';
 import {
   apiErrorHandler,
   corsAllowlistMiddleware,
@@ -67,10 +68,11 @@ export function createApiRouter(options: CreateApiRouterOptions = {}) {
   const livekit = createLiveKitProvider(config);
   const r2Storage = createR2StorageProvider(config);
   const sentry = createSentryTracker(config);
+  const otpDelivery = createOtpDeliveryProvider(config);
   const authService =
     options.authService ??
     new AuthService({
-      exposePreviewOtp: config.NODE_ENV !== 'production',
+      deliveryProvider: otpDelivery,
     });
 
   // Phase 0 Security Baseline Middleware
@@ -92,17 +94,41 @@ export function createApiRouter(options: CreateApiRouterOptions = {}) {
     keyPrefix: 'auth-v1',
   });
 
-  // POST /api/v1/auth/otp/request — Step 1: Request 6-digit OTP for Email or Mobile Number
-  router.post('/auth/otp/request', authRateLimiter, (req, res) => {
+  // GET /api/v1/auth/delivery-status — Read-only email/SMS OTP provider readiness (zero secrets)
+  router.get('/auth/delivery-status', (_req, res) => {
+    return res.status(200).json(authService.getDeliveryStatus());
+  });
+
+  // POST /api/v1/auth/otp/request — Step 1: Send real 6-digit OTP to Email inbox or Mobile SMS (never returned in HTTP response)
+  router.post('/auth/otp/request', authRateLimiter, async (req, res) => {
     const parsed = otpRequestSchema.safeParse(req.body);
     if (!parsed.success) {
       return sendApiError(res, 400, 'VALIDATION_ERROR', 'Enter a valid email address or mobile number.', req.requestId);
     }
 
-    const result = authService.requestSignupOtp(parsed.data.identifier);
+    const result = await authService.requestSignupOtp(parsed.data.identifier);
     if (!result.ok) {
-      const status = result.code === 'ALREADY_REGISTERED' ? 409 : 400;
-      return sendApiError(res, status, result.code, result.error, req.requestId);
+      if (result.code === 'OTP_COOLDOWN' && result.retryAfterSeconds) {
+        res.setHeader('Retry-After', String(result.retryAfterSeconds));
+      }
+      const status =
+        result.code === 'ALREADY_REGISTERED'
+          ? 409
+          : result.code === 'OTP_COOLDOWN'
+            ? 429
+            : result.code === 'EMAIL_PROVIDER_NOT_CONFIGURED' || result.code === 'SMS_PROVIDER_NOT_CONFIGURED'
+              ? 503
+              : result.code === 'DELIVERY_FAILED'
+                ? 502
+                : 400;
+      return sendApiError(
+        res,
+        status,
+        result.code,
+        result.error,
+        req.requestId,
+        result.requiredEnv ? { requiredEnv: result.requiredEnv } : undefined,
+      );
     }
 
     return res.status(200).json({
@@ -110,8 +136,9 @@ export function createApiRouter(options: CreateApiRouterOptions = {}) {
       displayIdentifier: result.displayIdentifier,
       channel: result.channel,
       expiresInSeconds: result.expiresInSeconds,
-      deliveryMode: result.deliveryMode,
-      ...(result.previewOtp ? { previewOtp: result.previewOtp } : {}),
+      cooldownSeconds: result.cooldownSeconds,
+      deliveryProvider: result.deliveryProvider,
+      message: result.message,
     });
   });
 

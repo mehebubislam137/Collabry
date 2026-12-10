@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -45,21 +45,32 @@ export function LoginView() {
   const [signupIdentifier, setSignupIdentifier] = useState('');
   const [verifiedDisplayIdentifier, setVerifiedDisplayIdentifier] = useState('');
   const [verifiedChannel, setVerifiedChannel] = useState<'EMAIL' | 'PHONE'>('EMAIL');
+  const [deliveryMessage, setDeliveryMessage] = useState<string | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [otpCode, setOtpCode] = useState('');
-  const [previewOtp, setPreviewOtp] = useState<string | null>(null);
   const [verificationToken, setVerificationToken] = useState<string | null>(null);
   const [fullName, setFullName] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [signupError, setSignupError] = useState<string | null>(null);
+  const [providerConfigMissing, setProviderConfigMissing] = useState(false);
   const [alreadyRegisteredHint, setAlreadyRegisteredHint] = useState(false);
   const [signupSubmitting, setSignupSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
 
   const switchMode = (next: AuthMode, prefillIdentifier?: string) => {
     setMode(next);
     setLoginError(null);
     setSignupError(null);
+    setProviderConfigMissing(false);
     setAlreadyRegisteredHint(false);
     if (next === 'LOGIN' && prefillIdentifier) {
       setLoginIdentifier(prefillIdentifier);
@@ -116,7 +127,7 @@ export function LoginView() {
     }
   };
 
-  // First-time Step 1: Request 6-digit OTP for Email or Mobile Number
+  // First-time Step 1: Send real 6-digit OTP to Email inbox or Mobile SMS
   const handleRequestOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = signupIdentifier.trim();
@@ -125,6 +136,7 @@ export function LoginView() {
       return;
     }
     setSignupError(null);
+    setProviderConfigMissing(false);
     setAlreadyRegisteredHint(false);
     setSignupSubmitting(true);
     try {
@@ -135,15 +147,25 @@ export function LoginView() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setSignupError(data?.error?.message || 'Unable to send OTP.');
-        if (data?.error?.code === 'ALREADY_REGISTERED') {
+        const errCode = data?.error?.code;
+        setSignupError(data?.error?.message || 'Unable to send OTP right now.');
+        if (errCode === 'ALREADY_REGISTERED') {
           setAlreadyRegisteredHint(true);
+        }
+        if (errCode === 'EMAIL_PROVIDER_NOT_CONFIGURED' || errCode === 'SMS_PROVIDER_NOT_CONFIGURED') {
+          setProviderConfigMissing(true);
         }
         return;
       }
       setVerifiedDisplayIdentifier(data.displayIdentifier || cleaned);
       setVerifiedChannel(data.channel || 'EMAIL');
-      setPreviewOtp(data.previewOtp || null);
+      setDeliveryMessage(
+        data.message ||
+          (data.channel === 'PHONE'
+            ? `Verification code sent via SMS to ${data.displayIdentifier || cleaned}.`
+            : `Verification code sent to ${data.displayIdentifier || cleaned}. Check your inbox and spam folder.`),
+      );
+      setResendCooldown(typeof data.cooldownSeconds === 'number' ? data.cooldownSeconds : 30);
       setOtpCode('');
       setSignupStep('OTP');
     } catch {
@@ -180,7 +202,6 @@ export function LoginView() {
       setVerificationToken(data.verificationToken);
       setVerifiedDisplayIdentifier(data.displayIdentifier || signupIdentifier.trim());
       setVerifiedChannel(data.channel || verifiedChannel);
-      setPreviewOtp(null);
       setSignupStep('PASSWORD');
     } catch {
       setSignupError('Could not verify OTP right now.');
@@ -454,18 +475,19 @@ export function LoginView() {
                       label="Email address or mobile number"
                       htmlFor="signup-identifier"
                       required
-                      error={signupError || undefined}
+                      error={!providerConfigMissing ? signupError || undefined : undefined}
                     >
                       <Input
                         id="signup-identifier"
                         type="text"
                         autoComplete="username"
                         value={signupIdentifier}
-                        hasError={Boolean(signupError)}
+                        hasError={Boolean(signupError) && !providerConfigMissing}
                         onChange={(e) => {
                           setSignupIdentifier(e.target.value);
                           if (signupError) setSignupError(null);
                           if (alreadyRegisteredHint) setAlreadyRegisteredHint(false);
+                          if (providerConfigMissing) setProviderConfigMissing(false);
                         }}
                         placeholder="name@example.com or +91 98765 43210"
                       />
@@ -481,6 +503,29 @@ export function LoginView() {
                       >
                         Go to password sign in
                       </Button>
+                    )}
+
+                    {providerConfigMissing && (
+                      <div className="space-y-2.5">
+                        <StateBanner
+                          tone="warning"
+                          title="Email / SMS sender setup required"
+                          description={
+                            signupError ||
+                            'Configure SMTP_HOST, SMTP_PORT, SMTP_USER, and SMTP_PASS (such as a Gmail App Password) — or RESEND_API_KEY / TWILIO_* — in your server environment settings to send real OTP codes.'
+                          }
+                        />
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          fullWidth
+                          loading={googleLoading}
+                          onClick={handleGoogleSignIn}
+                        >
+                          Continue with Google instead
+                        </Button>
+                      </div>
                     )}
 
                     <Button
@@ -521,19 +566,15 @@ export function LoginView() {
                       </button>
                     </div>
 
-                    {previewOtp && (
-                      <div className="rounded-[10px] border border-[var(--primary)] bg-[var(--accent)] px-3.5 py-2.5 flex items-center justify-between gap-3">
-                        <div className="space-y-0.5">
-                          <p className="text-[11px] font-medium text-[var(--accent-foreground)]">
-                            Preview verification OTP
-                          </p>
-                          <p className="font-mono text-[18px] font-bold tracking-[0.25em] text-[var(--foreground)] tabular-nums">
-                            {previewOtp}
-                          </p>
-                        </div>
-                        <ShieldCheck className="w-5 h-5 text-[var(--primary-text)] shrink-0" strokeWidth={1.75} />
-                      </div>
-                    )}
+                    <div className="rounded-[10px] border border-[var(--border)] bg-[var(--accent)] px-3.5 py-2.5 flex items-start gap-2.5 text-[12px] text-[var(--accent-foreground)]">
+                      <ShieldCheck className="w-4 h-4 text-[var(--primary-text)] shrink-0 mt-0.5" strokeWidth={1.75} />
+                      <p className="leading-relaxed">
+                        {deliveryMessage ||
+                          (verifiedChannel === 'PHONE'
+                            ? `We sent a 6-digit verification code via SMS to ${verifiedDisplayIdentifier}.`
+                            : `We sent a 6-digit verification code to ${verifiedDisplayIdentifier}. Check your inbox and spam folder.`)}
+                      </p>
+                    </div>
 
                     <Field
                       label="6-digit verification code"
@@ -580,10 +621,11 @@ export function LoginView() {
                       </button>
                       <button
                         type="button"
+                        disabled={resendCooldown > 0 || signupSubmitting}
                         onClick={(e) => void handleRequestOtp(e)}
-                        className="font-medium text-[var(--primary-text)] hover:underline"
+                        className="font-medium text-[var(--primary-text)] hover:underline disabled:opacity-50 disabled:no-underline"
                       >
-                        Resend OTP
+                        {resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : 'Resend OTP'}
                       </button>
                     </div>
                   </form>

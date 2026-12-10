@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import type { OtpDeliveryProvider, OtpDeliveryStatus } from '../integrations/otpDelivery.ts';
 
 export type IdentifierChannel = 'EMAIL' | 'PHONE';
 
@@ -30,6 +31,7 @@ interface OtpChallengeRecord {
   channel: IdentifierChannel;
   codeSalt: string;
   codeHash: string;
+  createdAt: number;
   expiresAt: number;
   attempts: number;
 }
@@ -48,18 +50,49 @@ interface SessionRecord {
 
 export interface AuthServiceOptions {
   storeFilePath?: string | null; // null disables disk persistence (useful for isolated unit tests)
-  exposePreviewOtp?: boolean;
+  deliveryProvider?: OtpDeliveryProvider;
   otpTtlMs?: number;
+  otpCooldownMs?: number;
   sessionTtlMs?: number;
 }
 
 const DEFAULT_OTP_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const DEFAULT_OTP_COOLDOWN_MS = 30 * 1000; // 30 seconds between resend requests
 const VERIFICATION_TICKET_TTL_MS = 15 * 60 * 1000; // 15 minutes
 const DEFAULT_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const MAX_OTP_ATTEMPTS = 5;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_DIGITS_RE = /^\+?[0-9]{10,15}$/;
+
+const UNCONFIGURED_DELIVERY_PROVIDER: OtpDeliveryProvider = {
+  getStatus(): OtpDeliveryStatus {
+    return {
+      emailConfigured: false,
+      emailProvider: null,
+      smsConfigured: false,
+      smsProvider: null,
+    };
+  },
+  async sendOtp(payload) {
+    if (payload.channel === 'EMAIL') {
+      return {
+        ok: false,
+        code: 'EMAIL_PROVIDER_NOT_CONFIGURED',
+        error:
+          'Real email OTP delivery is not configured yet. Configure SMTP (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS) or Resend (RESEND_API_KEY, OTP_EMAIL_FROM) on the server.',
+        requiredEnv: ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM'],
+      };
+    }
+    return {
+      ok: false,
+      code: 'SMS_PROVIDER_NOT_CONFIGURED',
+      error:
+        'Real SMS OTP delivery is not configured yet. Configure Twilio (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER) on the server.',
+      requiredEnv: ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM_NUMBER'],
+    };
+  },
+};
 
 export function parseAndNormalizeIdentifier(
   rawInput: string,
@@ -155,13 +188,15 @@ export class AuthService {
   private readonly sessions = new Map<string, SessionRecord>();
 
   private readonly storeFilePath: string | null;
-  private readonly exposePreviewOtp: boolean;
+  private readonly deliveryProvider: OtpDeliveryProvider;
   private readonly otpTtlMs: number;
+  private readonly otpCooldownMs: number;
   private readonly sessionTtlMs: number;
 
   constructor(options: AuthServiceOptions = {}) {
-    this.exposePreviewOtp = options.exposePreviewOtp ?? process.env.NODE_ENV !== 'production';
+    this.deliveryProvider = options.deliveryProvider ?? UNCONFIGURED_DELIVERY_PROVIDER;
     this.otpTtlMs = options.otpTtlMs ?? DEFAULT_OTP_TTL_MS;
+    this.otpCooldownMs = options.otpCooldownMs ?? DEFAULT_OTP_COOLDOWN_MS;
     this.sessionTtlMs = options.sessionTtlMs ?? DEFAULT_SESSION_TTL_MS;
 
     if (options.storeFilePath === null) {
@@ -177,6 +212,10 @@ export class AuthService {
       this.storeFilePath = target;
       this.loadAccountsFromDisk();
     }
+  }
+
+  getDeliveryStatus(): OtpDeliveryStatus {
+    return this.deliveryProvider.getStatus();
   }
 
   private loadAccountsFromDisk(): void {
@@ -221,19 +260,35 @@ export class AuthService {
 
   /**
    * Step 1 of first-time sign-in: validate email or phone, reject if already registered,
-   * generate a CSPRNG 6-digit OTP, and store only its salted hash.
+   * enforce resend cooldown, generate a CSPRNG 6-digit OTP, store only its salted hash,
+   * and dispatch the OTP directly to the user's email inbox or mobile phone.
+   * Never returns the OTP in the HTTP response.
    */
-  requestSignupOtp(rawIdentifier: string):
+  async requestSignupOtp(rawIdentifier: string): Promise<
     | {
         ok: true;
         identifier: string;
         displayIdentifier: string;
         channel: IdentifierChannel;
         expiresInSeconds: number;
-        deliveryMode: 'PREVIEW_OTP' | 'EXTERNAL_PROVIDER';
-        previewOtp?: string;
+        cooldownSeconds: number;
+        deliveryProvider: string;
+        message: string;
       }
-    | { ok: false; code: 'INVALID_IDENTIFIER' | 'ALREADY_REGISTERED'; error: string } {
+    | {
+        ok: false;
+        code:
+          | 'INVALID_IDENTIFIER'
+          | 'ALREADY_REGISTERED'
+          | 'OTP_COOLDOWN'
+          | 'EMAIL_PROVIDER_NOT_CONFIGURED'
+          | 'SMS_PROVIDER_NOT_CONFIGURED'
+          | 'DELIVERY_FAILED';
+        error: string;
+        retryAfterSeconds?: number;
+        requiredEnv?: string[];
+      }
+  > {
     const parsed = parseAndNormalizeIdentifier(rawIdentifier);
     if (!parsed.ok) {
       return { ok: false, code: 'INVALID_IDENTIFIER', error: parsed.error };
@@ -247,17 +302,51 @@ export class AuthService {
       };
     }
 
+    const existing = this.otpChallenges.get(parsed.identifier);
+    if (existing && this.otpCooldownMs > 0) {
+      const elapsed = Date.now() - existing.createdAt;
+      if (elapsed < this.otpCooldownMs) {
+        const retryAfterSeconds = Math.max(1, Math.ceil((this.otpCooldownMs - elapsed) / 1000));
+        return {
+          ok: false,
+          code: 'OTP_COOLDOWN',
+          error: `Please wait ${retryAfterSeconds}s before requesting another verification code.`,
+          retryAfterSeconds,
+        };
+      }
+    }
+
     const code = String(crypto.randomInt(100000, 1000000));
     const codeSalt = crypto.randomBytes(16).toString('hex');
     const codeHash = hashOtp(code, codeSalt);
+    const expiresInSeconds = Math.round(this.otpTtlMs / 1000);
+    const expiresInMinutes = Math.max(1, Math.round(expiresInSeconds / 60));
 
+    const delivery = await this.deliveryProvider.sendOtp({
+      channel: parsed.channel,
+      recipient: parsed.identifier,
+      code,
+      expiresInMinutes,
+    });
+
+    if (!delivery.ok) {
+      return {
+        ok: false,
+        code: delivery.code,
+        error: delivery.error,
+        requiredEnv: delivery.requiredEnv,
+      };
+    }
+
+    const now = Date.now();
     this.otpChallenges.set(parsed.identifier, {
       identifier: parsed.identifier,
       displayIdentifier: parsed.displayIdentifier,
       channel: parsed.channel,
       codeSalt,
       codeHash,
-      expiresAt: Date.now() + this.otpTtlMs,
+      createdAt: now,
+      expiresAt: now + this.otpTtlMs,
       attempts: 0,
     });
 
@@ -266,9 +355,13 @@ export class AuthService {
       identifier: parsed.identifier,
       displayIdentifier: parsed.displayIdentifier,
       channel: parsed.channel,
-      expiresInSeconds: Math.round(this.otpTtlMs / 1000),
-      deliveryMode: this.exposePreviewOtp ? 'PREVIEW_OTP' : 'EXTERNAL_PROVIDER',
-      ...(this.exposePreviewOtp ? { previewOtp: code } : {}),
+      expiresInSeconds,
+      cooldownSeconds: Math.round(this.otpCooldownMs / 1000),
+      deliveryProvider: delivery.provider,
+      message:
+        parsed.channel === 'EMAIL'
+          ? `Verification code sent to ${parsed.displayIdentifier}. Check your inbox (and spam folder).`
+          : `Verification code sent via SMS to ${parsed.displayIdentifier}.`,
     };
   }
 
