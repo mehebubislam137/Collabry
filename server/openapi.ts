@@ -9,6 +9,81 @@ export function buildOpenApiSpec() {
     },
     servers: [{ url: '/api/v1', description: 'API v1 base path' }],
     paths: {
+      '/auth/delivery-status': {
+        get: {
+          summary: 'Check email (SMTP/Resend) and SMS (Twilio) OTP delivery readiness (zero secrets exposed)',
+          operationId: 'getAuthDeliveryStatus',
+          responses: {
+            '200': { description: 'Configured status and active provider names for email and SMS OTP delivery.' },
+          },
+        },
+      },
+      '/auth/otp/request': {
+        post: {
+          summary: 'Dispatch a 6-digit verification OTP to the user email inbox or mobile phone (never returned in HTTP response)',
+          operationId: 'requestSignupOtp',
+          responses: {
+            '200': { description: 'OTP dispatched via configured email or SMS provider.' },
+            '400': { $ref: '#/components/responses/ErrorResponse' },
+            '409': { $ref: '#/components/responses/ErrorResponse' },
+            '429': { $ref: '#/components/responses/ErrorResponse' },
+            '502': { $ref: '#/components/responses/ErrorResponse' },
+            '503': { $ref: '#/components/responses/ErrorResponse' },
+          },
+        },
+      },
+      '/auth/otp/verify': {
+        post: {
+          summary: 'Verify a 6-digit OTP and issue a short-lived single-use verification ticket',
+          operationId: 'verifySignupOtp',
+          responses: {
+            '200': { description: 'OTP verified; single-use registration ticket issued.' },
+            '400': { $ref: '#/components/responses/ErrorResponse' },
+            '429': { $ref: '#/components/responses/ErrorResponse' },
+          },
+        },
+      },
+      '/auth/register': {
+        post: {
+          summary: 'Complete first-time password creation using a verified OTP ticket',
+          operationId: 'completeRegistration',
+          responses: {
+            '201': { description: 'Account created and Bearer session token issued.' },
+            '400': { $ref: '#/components/responses/ErrorResponse' },
+            '409': { $ref: '#/components/responses/ErrorResponse' },
+          },
+        },
+      },
+      '/auth/login': {
+        post: {
+          summary: 'Sign in with verified email or mobile number and password',
+          operationId: 'loginWithPassword',
+          responses: {
+            '200': { description: 'Authenticated session token and public user payload.' },
+            '400': { $ref: '#/components/responses/ErrorResponse' },
+            '401': { $ref: '#/components/responses/ErrorResponse' },
+          },
+        },
+      },
+      '/auth/me': {
+        get: {
+          summary: 'Verify active Bearer session token',
+          operationId: 'getCurrentAuthUser',
+          responses: {
+            '200': { description: 'Active authenticated user.' },
+            '401': { $ref: '#/components/responses/ErrorResponse' },
+          },
+        },
+      },
+      '/auth/logout': {
+        post: {
+          summary: 'Revoke active Bearer session token',
+          operationId: 'logoutSession',
+          responses: {
+            '200': { description: 'Session revoked.' },
+          },
+        },
+      },
       '/health': {
         get: {
           summary: 'Service health and honest external integration status',

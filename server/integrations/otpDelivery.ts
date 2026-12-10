@@ -96,7 +96,30 @@ export function buildOtpEmailContent(code: string, expiresInMinutes: number): {
   return { subject, text, html };
 }
 
-export function createOtpDeliveryProvider(config: ServerConfig): OtpDeliveryProvider {
+export function buildOtpSmsContent(code: string, expiresInMinutes: number): string {
+  return `Your COLLABRY verification code is ${code}. It expires in ${expiresInMinutes} minutes. Never share this code.`;
+}
+
+export interface SmtpMailSender {
+  sendMail(options: {
+    from: string;
+    to: string;
+    subject: string;
+    text: string;
+    html: string;
+  }): Promise<unknown>;
+}
+
+export interface OtpDeliveryDependencies {
+  fetchImpl?: typeof fetch;
+  smtpTransporter?: SmtpMailSender;
+  requestTimeoutMs?: number;
+}
+
+export function createOtpDeliveryProvider(
+  config: ServerConfig,
+  deps: OtpDeliveryDependencies = {},
+): OtpDeliveryProvider {
   const hasSmtp = Boolean(config.SMTP_HOST && config.SMTP_USER && config.SMTP_PASS);
   const resendFrom = config.OTP_EMAIL_FROM || config.SMTP_FROM;
   const hasResend = Boolean(config.RESEND_API_KEY && resendFrom);
@@ -106,21 +129,25 @@ export function createOtpDeliveryProvider(config: ServerConfig): OtpDeliveryProv
 
   const smtpPort = config.SMTP_PORT ?? 587;
   const smtpSecure = config.SMTP_SECURE ?? smtpPort === 465;
+  const fetchImpl = deps.fetchImpl ?? fetch;
+  const requestTimeoutMs = deps.requestTimeoutMs ?? 12_000;
 
-  const smtpTransporter = hasSmtp
-    ? nodemailer.createTransport({
-        host: config.SMTP_HOST,
-        port: smtpPort,
-        secure: smtpSecure,
-        auth: {
-          user: config.SMTP_USER,
-          pass: config.SMTP_PASS,
-        },
-        connectionTimeout: 10_000,
-        greetingTimeout: 10_000,
-        socketTimeout: 15_000,
-      })
-    : null;
+  const smtpTransporter: SmtpMailSender | null =
+    deps.smtpTransporter ??
+    (hasSmtp
+      ? nodemailer.createTransport({
+          host: config.SMTP_HOST,
+          port: smtpPort,
+          secure: smtpSecure,
+          auth: {
+            user: config.SMTP_USER,
+            pass: config.SMTP_PASS,
+          },
+          connectionTimeout: 10_000,
+          greetingTimeout: 10_000,
+          socketTimeout: 15_000,
+        })
+      : null);
 
   return {
     getStatus(): OtpDeliveryStatus {
@@ -136,7 +163,7 @@ export function createOtpDeliveryProvider(config: ServerConfig): OtpDeliveryProv
       if (payload.channel === 'EMAIL') {
         const emailContent = buildOtpEmailContent(payload.code, payload.expiresInMinutes);
 
-        if (smtpTransporter && config.SMTP_USER) {
+        if (hasSmtp && smtpTransporter && config.SMTP_USER) {
           try {
             const fromAddress = config.SMTP_FROM || `COLLABRY <${config.SMTP_USER}>`;
             await smtpTransporter.sendMail({
@@ -159,7 +186,7 @@ export function createOtpDeliveryProvider(config: ServerConfig): OtpDeliveryProv
 
         if (hasResend && config.RESEND_API_KEY && resendFrom) {
           try {
-            const response = await fetch('https://api.resend.com/emails', {
+            const response = await fetchImpl('https://api.resend.com/emails', {
               method: 'POST',
               headers: {
                 Authorization: `Bearer ${config.RESEND_API_KEY}`,
@@ -172,6 +199,7 @@ export function createOtpDeliveryProvider(config: ServerConfig): OtpDeliveryProv
                 text: emailContent.text,
                 html: emailContent.html,
               }),
+              signal: AbortSignal.timeout(requestTimeoutMs),
             });
             if (!response.ok) {
               return {
@@ -209,16 +237,17 @@ export function createOtpDeliveryProvider(config: ServerConfig): OtpDeliveryProv
           const formBody = new URLSearchParams({
             To: payload.recipient,
             From: config.TWILIO_FROM_NUMBER,
-            Body: `Your COLLABRY verification code is ${payload.code}. It expires in ${payload.expiresInMinutes} minutes. Never share this code.`,
+            Body: buildOtpSmsContent(payload.code, payload.expiresInMinutes),
           });
           const endpoint = `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(config.TWILIO_ACCOUNT_SID)}/Messages.json`;
-          const response = await fetch(endpoint, {
+          const response = await fetchImpl(endpoint, {
             method: 'POST',
             headers: {
               Authorization: `Basic ${authHeader}`,
               'Content-Type': 'application/x-www-form-urlencoded',
             },
             body: formBody.toString(),
+            signal: AbortSignal.timeout(requestTimeoutMs),
           });
           if (!response.ok) {
             return {

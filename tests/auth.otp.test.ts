@@ -7,6 +7,7 @@ import {
 } from '../server/modules/authService.ts';
 import {
   buildOtpEmailContent,
+  buildOtpSmsContent,
   createOtpDeliveryProvider,
   escapeHtml,
   type OtpDeliveryProvider,
@@ -207,13 +208,241 @@ test('OTP locks out after 5 consecutive incorrect attempts', async () => {
   assert.equal(afterLock.ok, false);
 });
 
-test('OTP email template escapes HTML safely and embeds code cleanly', () => {
+test('OTP email and SMS templates format and escape safely', () => {
   assert.equal(escapeHtml('<script>"&\''), '&lt;script&gt;&quot;&amp;&#39;');
   const email = buildOtpEmailContent('482910', 5);
   assert.ok(email.subject.includes('482910'));
   assert.ok(email.text.includes('482910'));
   assert.ok(email.html.includes('482910'));
   assert.ok(email.html.includes('5 minutes'));
+
+  const sms = buildOtpSmsContent('482910', 5);
+  assert.ok(sms.includes('482910'));
+  assert.ok(sms.includes('5 minutes'));
+});
+
+test('SMTP, Resend, and Twilio OTP delivery adapters dispatch real payloads and handle upstream failures cleanly', async () => {
+  // 1. SMTP adapter
+  const sentEmails: Array<{ from: string; to: string; subject: string; text: string; html: string }> = [];
+  const smtpConfig = loadServerConfig({
+    NODE_ENV: 'test',
+    SMTP_HOST: 'smtp.gmail.com',
+    SMTP_PORT: '465',
+    SMTP_SECURE: 'true',
+    SMTP_USER: 'mailer@collabry.dev',
+    SMTP_PASS: 'app-password-secret',
+    SMTP_FROM: 'COLLABRY <mailer@collabry.dev>',
+  });
+  const smtpProvider = createOtpDeliveryProvider(smtpConfig, {
+    smtpTransporter: {
+      async sendMail(mail) {
+        sentEmails.push(mail);
+      },
+    },
+  });
+  assert.deepEqual(smtpProvider.getStatus(), {
+    emailConfigured: true,
+    emailProvider: 'SMTP',
+    smsConfigured: false,
+    smsProvider: null,
+  });
+  const smtpResult = await smtpProvider.sendOtp({
+    channel: 'EMAIL',
+    recipient: 'recipient@example.com',
+    code: '654321',
+    expiresInMinutes: 5,
+  });
+  assert.deepEqual(smtpResult, { ok: true, provider: 'SMTP' });
+  assert.equal(sentEmails.length, 1);
+  assert.equal(sentEmails[0].to, 'recipient@example.com');
+  assert.equal(sentEmails[0].from, 'COLLABRY <mailer@collabry.dev>');
+  assert.ok(sentEmails[0].html.includes('654321'));
+
+  const failingSmtp = createOtpDeliveryProvider(smtpConfig, {
+    smtpTransporter: {
+      async sendMail() {
+        throw new Error('EAUTH 535 bad credentials');
+      },
+    },
+  });
+  const smtpFailure = await failingSmtp.sendOtp({
+    channel: 'EMAIL',
+    recipient: 'recipient@example.com',
+    code: '654321',
+    expiresInMinutes: 5,
+  });
+  assert.equal(smtpFailure.ok, false);
+  assert.equal(!smtpFailure.ok ? smtpFailure.code : '', 'DELIVERY_FAILED');
+  assert.equal(JSON.stringify(smtpFailure).includes('app-password-secret'), false);
+
+  // 2. Resend REST API adapter
+  const resendCalls: Array<{ url: string; init?: RequestInit }> = [];
+  const resendConfig = loadServerConfig({
+    NODE_ENV: 'test',
+    RESEND_API_KEY: 're_live_test_key',
+    OTP_EMAIL_FROM: 'COLLABRY <no-reply@collabry.app>',
+  });
+  const resendProvider = createOtpDeliveryProvider(resendConfig, {
+    fetchImpl: (async (url: string | URL | Request, init?: RequestInit) => {
+      resendCalls.push({ url: String(url), init });
+      return new Response(JSON.stringify({ id: 'email_123' }), { status: 200 });
+    }) as typeof fetch,
+  });
+  assert.equal(resendProvider.getStatus().emailProvider, 'RESEND');
+  const resendOk = await resendProvider.sendOtp({
+    channel: 'EMAIL',
+    recipient: 'builder@example.com',
+    code: '908172',
+    expiresInMinutes: 5,
+  });
+  assert.deepEqual(resendOk, { ok: true, provider: 'RESEND' });
+  assert.equal(resendCalls[0].url, 'https://api.resend.com/emails');
+  const resendHeaders = resendCalls[0].init?.headers as Record<string, string>;
+  assert.equal(resendHeaders.Authorization, 'Bearer re_live_test_key');
+  const resendBody = JSON.parse(String(resendCalls[0].init?.body)) as { to: string[]; subject: string };
+  assert.deepEqual(resendBody.to, ['builder@example.com']);
+  assert.ok(resendBody.subject.includes('908172'));
+
+  // 3. Twilio SMS REST API adapter
+  const twilioCalls: Array<{ url: string; init?: RequestInit }> = [];
+  const twilioConfig = loadServerConfig({
+    NODE_ENV: 'test',
+    TWILIO_ACCOUNT_SID: 'AC1234567890',
+    TWILIO_AUTH_TOKEN: 'twilio_secret_token',
+    TWILIO_FROM_NUMBER: '+15005550006',
+  });
+  const twilioProvider = createOtpDeliveryProvider(twilioConfig, {
+    fetchImpl: (async (url: string | URL | Request, init?: RequestInit) => {
+      twilioCalls.push({ url: String(url), init });
+      return new Response(JSON.stringify({ sid: 'SM123' }), { status: 201 });
+    }) as typeof fetch,
+  });
+  assert.equal(twilioProvider.getStatus().smsProvider, 'TWILIO');
+  const twilioOk = await twilioProvider.sendOtp({
+    channel: 'PHONE',
+    recipient: '+919876543210',
+    code: '314159',
+    expiresInMinutes: 5,
+  });
+  assert.deepEqual(twilioOk, { ok: true, provider: 'TWILIO' });
+  assert.equal(
+    twilioCalls[0].url,
+    'https://api.twilio.com/2010-04-01/Accounts/AC1234567890/Messages.json',
+  );
+  const twilioHeaders = twilioCalls[0].init?.headers as Record<string, string>;
+  assert.ok(twilioHeaders.Authorization.startsWith('Basic '));
+  const form = new URLSearchParams(String(twilioCalls[0].init?.body));
+  assert.equal(form.get('To'), '+919876543210');
+  assert.equal(form.get('From'), '+15005550006');
+  assert.ok(form.get('Body')?.includes('314159'));
+
+  // Upstream rejection surfaces DELIVERY_FAILED cleanly
+  const twilioFailing = createOtpDeliveryProvider(twilioConfig, {
+    fetchImpl: (async () => new Response('invalid recipient', { status: 400 })) as typeof fetch,
+  });
+  const twilioFailRes = await twilioFailing.sendOtp({
+    channel: 'PHONE',
+    recipient: '+919876543210',
+    code: '314159',
+    expiresInMinutes: 5,
+  });
+  assert.equal(twilioFailRes.ok, false);
+  assert.equal(!twilioFailRes.ok ? twilioFailRes.code : '', 'DELIVERY_FAILED');
+});
+
+test('Express /api/v1/auth endpoints dispatch real OTPs without HTTP leakage, enforce cooldown, and document OpenAPI', async () => {
+  const { default: express } = await import('express');
+  const { createApiRouter } = await import('../server/modules/apiRouter.ts');
+  const spy = createMockDeliverySpy();
+  const authService = new AuthService({
+    storeFilePath: null,
+    deliveryProvider: spy.provider,
+    otpCooldownMs: 30_000,
+  });
+
+  const app = express();
+  app.use(express.json());
+  app.use(
+    '/api/v1',
+    createApiRouter({
+      config: loadServerConfig({ NODE_ENV: 'test' }),
+      authService,
+    }),
+  );
+
+  const server = app.listen(0);
+  const address = server.address();
+  const port = typeof address === 'object' && address ? address.port : 0;
+  const baseUrl = `http://127.0.0.1:${port}/api/v1`;
+
+  try {
+    // 1. Delivery status reports configured providers cleanly
+    const statusRes = await fetch(`${baseUrl}/auth/delivery-status`);
+    assert.equal(statusRes.status, 200);
+    const statusJson = (await statusRes.json()) as { emailConfigured: boolean; smsConfigured: boolean };
+    assert.equal(statusJson.emailConfigured, true);
+    assert.equal(statusJson.smsConfigured, true);
+
+    // 2. Request OTP — zero OTP leakage in HTTP JSON body
+    const reqRes = await fetch(`${baseUrl}/auth/otp/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: 'http.tester@collabry.dev' }),
+    });
+    assert.equal(reqRes.status, 200);
+    const reqText = await reqRes.text();
+    assert.equal(spy.sent.length, 1);
+    assert.equal(reqText.includes(spy.sent[0].code), false);
+    assert.equal(reqText.includes('previewOtp'), false);
+
+    // 3. Immediate duplicate request hits 429 cooldown with Retry-After header
+    const cooldownRes = await fetch(`${baseUrl}/auth/otp/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: 'http.tester@collabry.dev' }),
+    });
+    assert.equal(cooldownRes.status, 429);
+    assert.ok(Number(cooldownRes.headers.get('retry-after')) >= 1);
+
+    // 4. Verify OTP -> Register -> Verify /auth/me -> Logout
+    const verifyRes = await fetch(`${baseUrl}/auth/otp/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: 'http.tester@collabry.dev', code: spy.sent[0].code }),
+    });
+    assert.equal(verifyRes.status, 200);
+    const verifyJson = (await verifyRes.json()) as { verificationToken: string };
+
+    const regRes = await fetch(`${baseUrl}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        verificationToken: verifyJson.verificationToken,
+        fullName: 'HTTP Tester',
+        password: 'SecurePassword99',
+      }),
+    });
+    assert.equal(regRes.status, 201);
+    const regJson = (await regRes.json()) as { token: string; user: { fullName: string } };
+    assert.equal(regJson.user.fullName, 'HTTP Tester');
+
+    const meRes = await fetch(`${baseUrl}/auth/me`, {
+      headers: { Authorization: `Bearer ${regJson.token}` },
+    });
+    assert.equal(meRes.status, 200);
+
+    // 5. OpenAPI spec documents the auth delivery endpoints
+    const openApiRes = await fetch(`${baseUrl}/openapi.json`);
+    assert.equal(openApiRes.status, 200);
+    const spec = (await openApiRes.json()) as { paths: Record<string, unknown> };
+    assert.ok('/auth/delivery-status' in spec.paths);
+    assert.ok('/auth/otp/request' in spec.paths);
+    assert.ok('/auth/otp/verify' in spec.paths);
+    assert.ok('/auth/register' in spec.paths);
+    assert.ok('/auth/login' in spec.paths);
+  } finally {
+    server.close();
+  }
 });
 
 test('Profile handle and portfolio slug derive from the active user name or identifier', async () => {
