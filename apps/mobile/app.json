@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "COLLABRY",
+    "slug": "collabry",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "collabry",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.collabry.mobile"
+    },
+    "android": {
+      "package": "app.collabry.mobile"
+    },
+    "extra": {
+      "apiBasePath": "/api/v1",
+      "status": "REQUIRES_CONFIGURATION"
+    }
+  }
+}

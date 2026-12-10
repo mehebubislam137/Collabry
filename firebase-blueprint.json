@@ -1,0 +1,235 @@
+{
+  "entities": {
+    "Profile": {
+      "title": "Profile",
+      "description": "Public professional identity separated from private PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 48, "pattern": "^[a-z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "headline": { "type": "string", "maxLength": 160 },
+        "bio": { "type": "string", "maxLength": 1200 },
+        "location": { "type": "string", "maxLength": 100 },
+        "availability": {
+          "type": "string",
+          "enum": [
+            "OPEN_TO_COLLABORATION",
+            "OPEN_TO_INTERNSHIPS",
+            "OPEN_TO_JOBS",
+            "LOOKING_FOR_TEAMMATES",
+            "OPEN_TO_MENTORSHIP",
+            "NOT_AVAILABLE"
+          ]
+        },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "REGISTERED_USERS", "PRIVATE"] },
+        "classifications": { "type": "array" },
+        "skills": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "fullName", "headline", "availability", "visibility", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Owner-only private PII, messaging preferences, and consent settings.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "messagingPrivacy": { "type": "string", "enum": ["EVERYONE", "CONNECTIONS_ONLY", "MESSAGE_REQUESTS", "NOBODY"] },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "DEACTIVATED", "DELETION_PENDING"] },
+        "consentAnalytics": { "type": "boolean" },
+        "consentMarketing": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "messagingPrivacy", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "Post": {
+      "title": "Post",
+      "description": "Social feed publication with category, visibility, and counters.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "maxLength": 48 },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "CONNECTIONS", "FOLLOWERS", "PRIVATE"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "reactionCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "category", "visibility", "content", "reactionCount", "createdAt", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Collaborative project record with visibility and status.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "summary": { "type": "string", "minLength": 4, "maxLength": 1200 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "PRIVATE", "UNLISTED"] },
+        "status": { "type": "string", "enum": ["DRAFT", "PLANNING", "ACTIVE", "ON_HOLD", "COMPLETED", "CANCELLED", "ARCHIVED"] },
+        "technologies": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "summary", "category", "visibility", "status", "createdAt", "updatedAt"]
+    },
+    "ProjectMember": {
+      "title": "ProjectMember",
+      "description": "Subcollection membership controlling private project and workspace access.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "role": { "type": "string", "enum": ["OWNER", "ADMIN", "TEAM_LEAD", "MEMBER", "VIEWER"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "LEFT", "REMOVED", "SUSPENDED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "projectId", "role", "status", "createdAt", "updatedAt"]
+    },
+    "WorkspaceTask": {
+      "title": "WorkspaceTask",
+      "description": "Task inside a project workspace with status, priority, and dependencies.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "creatorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["BACKLOG", "TODO", "IN_PROGRESS", "IN_REVIEW", "COMPLETED", "CANCELLED"] },
+        "priority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "URGENT"] },
+        "assigneeName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "creatorId", "title", "status", "priority", "createdAt", "updatedAt"]
+    },
+    "RecruitmentApplication": {
+      "title": "RecruitmentApplication",
+      "description": "Project recruitment or marketplace application requiring confirmation before membership.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "projectOwnerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "campaignId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "applicantId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "applicantName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "roleTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "pitch": { "type": "string", "minLength": 4, "maxLength": 1500 },
+        "status": {
+          "type": "string",
+          "enum": ["SUBMITTED", "UNDER_REVIEW", "AWAITING_CONFIRMATION", "CONFIRMED", "DECLINED", "REJECTED", "WITHDRAWN"]
+        },
+        "feedback": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "projectOwnerId", "campaignId", "applicantId", "applicantName", "roleTitle", "pitch", "status", "createdAt", "updatedAt"]
+    },
+    "ContributionRecord": {
+      "title": "ContributionRecord",
+      "description": "Evidence-based project contribution record.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "category": { "type": "string", "maxLength": 48 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "evidenceNote": { "type": "string", "minLength": 4, "maxLength": 1200 },
+        "disputeState": { "type": "string", "enum": ["NONE", "OPEN", "RESOLVED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "userId", "category", "title", "evidenceNote", "disputeState", "createdAt", "updatedAt"]
+    },
+    "WorkspaceSnapshot": {
+      "title": "WorkspaceSnapshot",
+      "description": "Owner-scoped saved COLLABRY workspace state for authenticated user persistence.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "schemaVersion": { "type": "number" },
+        "profileHeadline": { "type": "string", "maxLength": 160 },
+        "portfolioSlug": { "type": "string", "maxLength": 64 },
+        "portfolioVisibility": { "type": "string", "enum": ["PUBLIC", "REGISTERED_USERS", "PRIVATE"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "schemaVersion", "updatedAt"]
+    },
+    "VerificationRequest": {
+      "title": "VerificationRequest",
+      "description": "Restricted identity/organization/skill verification submission.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": { "type": "string", "enum": ["STUDENT_VERIFIED", "COMPANY_VERIFIED", "ORGANIZATION_VERIFIED", "RECRUITER_VERIFIED", "SKILL_VERIFIED"] },
+        "evidenceSummary": { "type": "string", "minLength": 4, "maxLength": 600 },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "evidenceSummary", "status", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-managed administrative role document.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["MODERATOR", "ADMIN", "SUPER_ADMIN"] }
+      },
+      "required": ["role"]
+    }
+  },
+  "firestore": {
+    "/profiles/{userId}": {
+      "schema": { "$ref": "#/entities/Profile" },
+      "description": "Public professional profiles without PII."
+    },
+    "/usersPrivate/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Owner-only PII, email, privacy settings, and consent records."
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/Post" },
+      "description": "Social feed posts."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Collaborative projects."
+    },
+    "/projects/{projectId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/ProjectMember" },
+      "description": "Subcollection of project members governing private access."
+    },
+    "/projects/{projectId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/WorkspaceTask" },
+      "description": "Project workspace tasks gated by parent project membership."
+    },
+    "/projects/{projectId}/contributions/{contributionId}": {
+      "schema": { "$ref": "#/entities/ContributionRecord" },
+      "description": "Evidence-based project contribution records."
+    },
+    "/applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/RecruitmentApplication" },
+      "description": "Project recruitment and marketplace applications."
+    },
+    "/verifications/{verificationId}": {
+      "schema": { "$ref": "#/entities/VerificationRequest" },
+      "description": "Private verification submissions accessible only to owner and admins."
+    },
+    "/workspaceSnapshots/{userId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSnapshot" },
+      "description": "Owner-only persisted workspace preferences and portfolio metadata."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Read-only admin registry."
+    }
+  }
+}

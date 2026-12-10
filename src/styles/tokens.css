@@ -1,0 +1,168 @@
+/* ==========================================================================
+   COLLABRY DESIGN TOKENS — PURPLE ACCENT PALETTE
+   Light: #F8F7FC canvas · #FFFFFF cards · #F1EFF8 sidebar · #191526 text · #6B667A muted · #E7E3EF border · #7C3AED primary · #EDE5FF selected
+   Dark:  #0F0F14 canvas · #1E1B2E cards · #171522 sidebar · #272238 elevated · #F8FAFC text · #A1A1AA muted · #343044 border · #8B5CF6 primary · #30234F selected
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* Core Neutral Surfaces & Text — Light Mode */
+  --background: #F8F7FC;                /* main light background */
+  --sidebar: #F1EFF8;                   /* distinct lavender-tinted sidebar */
+  --foreground: #191526;                /* primary text */
+  --card: #FFFFFF;                      /* card background */
+  --card-subtle: #F5F3FF;               /* violet tint highlighted section */
+  --muted: #F1EFF8;                     /* subtle control fill */
+  --muted-foreground: #6B667A;          /* secondary text */
+  --border: #E7E3EF;                    /* light border */
+  --border-strong: #D6CFE6;             /* hover/emphasis border */
+  --input: #DDD6EE;                     /* form input border */
+  --ring: #8B5CF6;                      /* primary purple focus ring */
+
+  /* Purple Accent Brand Tokens — Light Mode */
+  --primary: #7C3AED;                   /* primary button (5.7:1 with white) */
+  --primary-hover: #6D28D9;             /* deep purple hover */
+  --primary-foreground: #FFFFFF;
+  --primary-text: #6D28D9;              /* inline links & active labels */
+  --accent: #EDE5FF;                    /* selected navigation pill */
+  --accent-foreground: #6D28D9;         /* selected navigation text */
+  --brand-purple: #8B5CF6;              /* primary purple branding */
+  --brand-deep: #6D28D9;                /* deep purple */
+  --brand-soft: #C4B5FD;                /* soft purple highlight */
+  --brand-light: #E9D5FF;               /* light purple badge/accent */
+  --brand-tint: #F5F3FF;                /* violet tint */
+
+  /* Semantic Status Tokens */
+  --destructive: #DC2626;
+  --destructive-hover: #B91C1C;
+  --destructive-foreground: #FFFFFF;
+  --destructive-subtle: #FEF2F2;
+  --destructive-text: #B91C1C;
+
+  --success: #059669;
+  --success-subtle: #DCFCE7;
+  --success-text: #047857;
+
+  --warning: #D97706;
+  --warning-subtle: #FEF3C7;
+  --warning-text: #B45309;
+
+  --info: #7C3AED;
+  --info-subtle: #F5F3FF;
+  --info-text: #6D28D9;
+
+  /* Typography */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Type Scale */
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+
+  /* 4px Spacing Scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* Border Radius */
+  --radius-control: 8px;
+  --radius-container: 14px;
+  --radius-full: 9999px;
+
+  /* Elevation */
+  --shadow-popover: 0 6px 20px -4px rgba(25, 21, 38, 0.10), 0 2px 6px -1px rgba(25, 21, 38, 0.05);
+  --shadow-overlay: 0 20px 44px -10px rgba(25, 21, 38, 0.18), 0 4px 12px -2px rgba(25, 21, 38, 0.06);
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-base: 160ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Z-Index Scale */
+  --z-sticky: 20;
+  --z-header: 30;
+  --z-dropdown: 40;
+  --z-overlay: 50;
+  --z-toast: 60;
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Core Neutral Surfaces & Text — Dark Mode (Purple Accent) */
+  --background: #0F0F14;                /* main dark background */
+  --sidebar: #171522;                   /* dark sidebar */
+  --foreground: #F8FAFC;                /* primary text */
+  --card: #1E1B2E;                      /* card background */
+  --card-subtle: #272238;               /* elevated surface */
+  --muted: #272238;                     /* elevated subtle surface */
+  --muted-foreground: #A1A1AA;          /* secondary text */
+  --border: #343044;                    /* dark border */
+  --border-strong: #46405C;             /* emphasis border */
+  --input: #343044;                     /* form input border */
+  --ring: #A78BFA;                      /* bright purple focus ring */
+
+  /* Purple Accent Brand Tokens — Dark Mode */
+  --primary: #8B5CF6;                   /* primary purple button */
+  --primary-hover: #A78BFA;             /* hover purple button */
+  --primary-foreground: #FFFFFF;
+  --primary-text: #C4B5FD;              /* soft purple links */
+  --accent: #30234F;                    /* selected navigation pill */
+  --accent-foreground: #E9D5FF;         /* light purple active nav text */
+  --brand-purple: #8B5CF6;
+  --brand-deep: #6D28D9;
+  --brand-soft: #C4B5FD;
+  --brand-light: #E9D5FF;
+  --brand-tint: #272238;
+
+  /* Recalculated Semantic Status Tokens for Dark Theme */
+  --destructive: #EF4444;
+  --destructive-hover: #DC2626;
+  --destructive-foreground: #FFFFFF;
+  --destructive-subtle: #3B1822;
+  --destructive-text: #FCA5A5;
+
+  --success: #10B981;
+  --success-subtle: #14362B;
+  --success-text: #6EE7B7;
+
+  --warning: #F59E0B;
+  --warning-subtle: #3B2B14;
+  --warning-text: #FCD34D;
+
+  --info: #8B5CF6;
+  --info-subtle: #30234F;
+  --info-text: #C4B5FD;
+
+  /* Overlay Elevation in Dark Theme */
+  --shadow-popover: 0 10px 28px -6px rgba(0, 0, 0, 0.55), 0 0 0 1px #343044;
+  --shadow-overlay: 0 24px 56px -12px rgba(0, 0, 0, 0.72), 0 0 0 1px #343044;
+}
+
+/* User Customization: Compact UI Density */
+html[data-density='compact'] {
+  font-size: 15px;
+  --radius-control: 6px;
+  --radius-container: 10px;
+}
+
+/* User Customization: Reduced Motion */
+html[data-reduce-motion='true'] *,
+html[data-reduce-motion='true'] *::before,
+html[data-reduce-motion='true'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+

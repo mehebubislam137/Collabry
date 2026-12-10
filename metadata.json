@@ -1,0 +1,6 @@
+{
+  "name": "COLLABRY",
+  "description": "Global professional networking, career development, and project collaboration ecosystem connecting discovery, teams, workspaces, verified contributions, and portfolios.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

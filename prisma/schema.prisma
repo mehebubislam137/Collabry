@@ -1,0 +1,855 @@
+// COLLABRY — Complete PostgreSQL Prisma Schema (Deliverable E)
+// Covers all 24 approved functional domains with UUID primary keys,
+// relational integrity, indexes, and Transactional Outbox support.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("NEON_POSTGRES_URL")
+}
+
+// ==================== ENUMS ====================
+
+enum PlatformRole {
+  USER
+  MODERATOR
+  SUPPORT_ADMIN
+  VERIFICATION_REVIEWER
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum UserClassification {
+  STUDENT
+  PROFESSIONAL
+  TEACHER
+  PROFESSOR
+  MENTOR
+  RECRUITER
+  COMPANY_REPRESENTATIVE
+  ORGANIZATION_REPRESENTATIVE
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+  PENDING_VERIFICATION
+  DEACTIVATED
+  DELETION_PENDING
+}
+
+enum SkillProficiency {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  EXPERT
+}
+
+enum AvailabilityStatus {
+  OPEN_TO_COLLABORATION
+  OPEN_TO_INTERNSHIPS
+  OPEN_TO_JOBS
+  LOOKING_FOR_TEAMMATES
+  OPEN_TO_MENTORSHIP
+  NOT_AVAILABLE
+}
+
+enum VisibilityLevel {
+  PUBLIC
+  REGISTERED_USERS
+  CONNECTIONS
+  FOLLOWERS
+  PRIVATE
+  UNLISTED
+}
+
+enum ConnectionStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+  EXPIRED
+}
+
+enum PostCategory {
+  GENERAL
+  KNOWLEDGE_SHARING
+  PROJECT_SHOWCASE
+  PROJECT_COLLABORATION
+  ACHIEVEMENT
+  LEARNING_JOURNEY
+  QUESTION
+  DISCUSSION
+  CAREER_UPDATE
+  JOB_OPPORTUNITY
+  INTERNSHIP_OPPORTUNITY
+  HACKATHON_EVENT
+}
+
+enum ReactionType {
+  LIKE
+  CELEBRATE
+  SUPPORT
+  INSIGHTFUL
+  INTERESTING
+}
+
+enum RecruitmentStatus {
+  DRAFT
+  OPEN
+  PAUSED
+  CLOSED
+  EXPIRED
+  CANCELLED
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  AWAITING_CONFIRMATION
+  CONFIRMED
+  DECLINED
+  REJECTED
+  WITHDRAWN
+  EXPIRED
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  REVOKED
+  EXPIRED
+}
+
+enum ProjectStatus {
+  DRAFT
+  PLANNING
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+  ARCHIVED
+}
+
+enum ProjectRole {
+  OWNER
+  ADMIN
+  TEAM_LEAD
+  MEMBER
+  VIEWER
+}
+
+enum MembershipStatus {
+  ACTIVE
+  LEFT
+  REMOVED
+  SUSPENDED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TaskStatus {
+  BACKLOG
+  TODO
+  IN_PROGRESS
+  IN_REVIEW
+  COMPLETED
+  CANCELLED
+}
+
+enum ContributionCategory {
+  DEVELOPMENT
+  DESIGN
+  RESEARCH
+  TESTING
+  DOCUMENTATION
+  PROJECT_MANAGEMENT
+  PLANNING
+  CONTENT_CREATION
+  OTHER
+}
+
+enum MessagingPrivacy {
+  EVERYONE
+  CONNECTIONS_ONLY
+  MESSAGE_REQUESTS
+  NOBODY
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  VIDEO
+  DOCUMENT
+  VOICE
+  SYSTEM
+}
+
+enum CommunityVisibility {
+  PUBLIC
+  PRIVATE
+  RESTRICTED
+}
+
+enum OpportunityCategory {
+  JOB
+  INTERNSHIP
+  HACKATHON
+  EVENT
+  WORKSHOP
+  SCHOLARSHIP
+  RESEARCH
+  OPEN_SOURCE
+}
+
+enum OpportunityApplicationStatus {
+  SAVED
+  APPLIED
+  UNDER_REVIEW
+  SHORTLISTED
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum OrganizationType {
+  COMPANY
+  STARTUP
+  UNIVERSITY
+  COLLEGE
+  NON_PROFIT
+  RESEARCH_INSTITUTE
+  OTHER
+}
+
+enum VerificationType {
+  STUDENT_VERIFIED
+  COMPANY_VERIFIED
+  ORGANIZATION_VERIFIED
+  RECRUITER_VERIFIED
+  SKILL_VERIFIED
+}
+
+enum MarketplaceCompensationType {
+  PAID
+  UNPAID
+  VOLUNTEER
+  INTERNSHIP
+  CONTRACT
+  EQUITY_BASED
+}
+
+// ==================== DOMAIN 1 & 2: IDENTITY & PROFILES ====================
+
+model User {
+  id                String               @id @default(uuid()) @db.Uuid
+  email             String               @unique
+  username          String               @unique
+  emailVerified     Boolean              @default(false)
+  mfaEnabled        Boolean              @default(false)
+  platformRole      PlatformRole         @default(USER)
+  classifications   UserClassification[]
+  accountStatus     AccountStatus        @default(ACTIVE)
+  messagingPrivacy  MessagingPrivacy     @default(EVERYONE)
+  createdAt         DateTime             @default(now()) @db.Timestamptz
+  updatedAt         DateTime             @updatedAt @db.Timestamptz
+
+  profile           Profile?
+  skills            UserSkill[]
+  sentConnections   Connection[]         @relation("ConnectionRequester")
+  recvConnections   Connection[]         @relation("ConnectionAddressee")
+  following         Follow[]             @relation("Follower")
+  followers         Follow[]             @relation("Followee")
+  blocksInitiated   Block[]              @relation("Blocker")
+  blocksReceived    Block[]              @relation("Blocked")
+  posts             Post[]
+  projectMembers    ProjectMember[]
+  applications      RecruitmentApplication[]
+  contributions     ContributionRecord[]
+  portfolio         Portfolio?
+  verifications     VerificationApplication[]
+  notifications     Notification[]
+  auditLogs         AuditLog[]
+  consents          ConsentRecord[]
+
+  @@index([platformRole, accountStatus])
+}
+
+model Profile {
+  id                 String             @id @default(uuid()) @db.Uuid
+  userId             String             @unique @db.Uuid
+  fullName           String
+  headline           String             @default("")
+  bio                String             @default("")
+  location           String             @default("")
+  avatarUrl          String?
+  coverUrl           String?
+  availability       AvailabilityStatus @default(OPEN_TO_COLLABORATION)
+  visibility         VisibilityLevel    @default(PUBLIC)
+  contactVisibility  VisibilityLevel    @default(CONNECTIONS)
+  educationJson      Json               @default("[]")
+  experienceJson     Json               @default("[]")
+  linksJson          Json               @default("[]")
+  profileViewsCount  Int                @default(0)
+  createdAt          DateTime           @default(now()) @db.Timestamptz
+  updatedAt          DateTime           @updatedAt @db.Timestamptz
+
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model SkillCatalogue {
+  id          String      @id @default(uuid()) @db.Uuid
+  slug        String      @unique
+  name        String
+  category    String
+  userSkills  UserSkill[]
+}
+
+model UserSkill {
+  id          String           @id @default(uuid()) @db.Uuid
+  userId      String           @db.Uuid
+  skillId     String           @db.Uuid
+  proficiency SkillProficiency @default(INTERMEDIATE)
+  verified    Boolean          @default(false)
+
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skill       SkillCatalogue   @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, skillId])
+}
+
+// ==================== DOMAIN 3: NETWORKING ====================
+
+model Connection {
+  id           String           @id @default(uuid()) @db.Uuid
+  requesterId  String           @db.Uuid
+  addresseeId  String           @db.Uuid
+  status       ConnectionStatus @default(PENDING)
+  note         String?
+  createdAt    DateTime         @default(now()) @db.Timestamptz
+  updatedAt    DateTime         @updatedAt @db.Timestamptz
+
+  requester    User             @relation("ConnectionRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee    User             @relation("ConnectionAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, addresseeId])
+  @@index([addresseeId, status])
+}
+
+model Follow {
+  id          String   @id @default(uuid()) @db.Uuid
+  followerId  String   @db.Uuid
+  followeeId  String   @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz
+
+  follower    User     @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  followee    User     @relation("Followee", fields: [followeeId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followeeId])
+}
+
+model Block {
+  id         String   @id @default(uuid()) @db.Uuid
+  blockerId  String   @db.Uuid
+  blockedId  String   @db.Uuid
+  reason     String?
+  createdAt  DateTime @default(now()) @db.Timestamptz
+
+  blocker    User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked    User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+}
+
+// ==================== DOMAIN 4: SOCIAL FEED ====================
+
+model Post {
+  id          String          @id @default(uuid()) @db.Uuid
+  authorId    String          @db.Uuid
+  category    PostCategory    @default(GENERAL)
+  visibility  VisibilityLevel @default(PUBLIC)
+  content     String
+  hashtags    String[]
+  projectId   String?         @db.Uuid
+  createdAt   DateTime        @default(now()) @db.Timestamptz
+  updatedAt   DateTime        @updatedAt @db.Timestamptz
+
+  author      User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  comments    PostComment[]
+  reactions   PostReaction[]
+
+  @@index([visibility, createdAt(sort: Desc)])
+}
+
+model PostComment {
+  id         String   @id @default(uuid()) @db.Uuid
+  postId     String   @db.Uuid
+  authorId   String   @db.Uuid
+  parentId   String?  @db.Uuid
+  body       String
+  createdAt  DateTime @default(now()) @db.Timestamptz
+
+  post       Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([postId, createdAt])
+}
+
+model PostReaction {
+  id         String       @id @default(uuid()) @db.Uuid
+  postId     String       @db.Uuid
+  userId     String       @db.Uuid
+  type       ReactionType
+  createdAt  DateTime     @default(now()) @db.Timestamptz
+
+  post       Post         @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId])
+}
+
+// ==================== DOMAIN 5, 6, 20, 23: PROJECTS, RECRUITMENT, INTERVIEWS & MARKETPLACE ====================
+
+model Project {
+  id               String                       @id @default(uuid()) @db.Uuid
+  slug             String                       @unique
+  title            String
+  summary          String
+  category         String
+  technologies     String[]
+  visibility       VisibilityLevel              @default(PUBLIC)
+  status           ProjectStatus                @default(ACTIVE)
+  ownerId          String                       @db.Uuid
+  compensationType MarketplaceCompensationType?
+  compensationInfo String?
+  createdAt        DateTime                     @default(now()) @db.Timestamptz
+  updatedAt        DateTime                     @updatedAt @db.Timestamptz
+
+  members          ProjectMember[]
+  recruitments     RecruitmentCampaign[]
+  invitations      DirectInvitation[]
+  workspace        Workspace?
+  contributions    ContributionRecord[]
+  groups           ProjectGroup[]
+  codingSessions   CodingSession[]
+
+  @@index([visibility, status])
+}
+
+model ProjectMember {
+  id           String           @id @default(uuid()) @db.Uuid
+  projectId    String           @db.Uuid
+  userId       String           @db.Uuid
+  role         ProjectRole      @default(MEMBER)
+  teamName     String?
+  status       MembershipStatus @default(ACTIVE)
+  joinedAt     DateTime         @default(now()) @db.Timestamptz
+  endedAt      DateTime?        @db.Timestamptz
+
+  project      Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, userId, status])
+}
+
+model RecruitmentCampaign {
+  id                     String                   @id @default(uuid()) @db.Uuid
+  projectId              String                   @db.Uuid
+  title                  String
+  roleTitle              String
+  capacity               Int
+  filledCount            Int                      @default(0)
+  confirmationWindowHrs  Int                      @default(72)
+  requiredSkills         String[]
+  customQuestionsJson    Json                     @default("[]")
+  status                 RecruitmentStatus        @default(OPEN)
+  isMarketplaceListing   Boolean                  @default(false)
+  compensationType       MarketplaceCompensationType?
+  deadlineAt             DateTime?                @db.Timestamptz
+  createdAt              DateTime                 @default(now()) @db.Timestamptz
+  updatedAt              DateTime                 @updatedAt @db.Timestamptz
+
+  project                Project                  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  applications           RecruitmentApplication[]
+
+  @@index([projectId, status])
+}
+
+model RecruitmentApplication {
+  id                    String            @id @default(uuid()) @db.Uuid
+  campaignId            String            @db.Uuid
+  applicantId           String            @db.Uuid
+  status                ApplicationStatus @default(SUBMITTED)
+  answersJson           Json              @default("{}")
+  reviewerFeedback      String?
+  confirmationDeadline  DateTime?         @db.Timestamptz
+  confirmedAt           DateTime?         @db.Timestamptz
+  createdAt             DateTime          @default(now()) @db.Timestamptz
+  updatedAt             DateTime          @updatedAt @db.Timestamptz
+
+  campaign              RecruitmentCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  applicant             User                @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+  interviews            Interview[]
+
+  @@unique([campaignId, applicantId])
+  @@index([campaignId, status])
+}
+
+model DirectInvitation {
+  id          String           @id @default(uuid()) @db.Uuid
+  projectId   String           @db.Uuid
+  inviterId   String           @db.Uuid
+  inviteeId   String           @db.Uuid
+  role        ProjectRole      @default(MEMBER)
+  message     String?
+  status      InvitationStatus @default(PENDING)
+  expiresAt   DateTime         @db.Timestamptz
+  createdAt   DateTime         @default(now()) @db.Timestamptz
+
+  project     Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model Interview {
+  id             String                 @id @default(uuid()) @db.Uuid
+  applicationId  String                 @db.Uuid
+  scheduledAt    DateTime               @db.Timestamptz
+  mode           String                 @default("VIDEO")
+  rubricJson     Json                   @default("[]")
+  evaluationNote String?
+  recommendation String?
+  createdAt      DateTime               @default(now()) @db.Timestamptz
+
+  application    RecruitmentApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+}
+
+// ==================== DOMAIN 7 & 8: WORKSPACE & CONTRIBUTIONS ====================
+
+model Workspace {
+  id         String   @id @default(uuid()) @db.Uuid
+  projectId  String   @unique @db.Uuid
+  name       String
+  createdAt  DateTime @default(now()) @db.Timestamptz
+
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks      Task[]
+}
+
+model Task {
+  id               String           @id @default(uuid()) @db.Uuid
+  workspaceId      String           @db.Uuid
+  boardName        String           @default("General Board")
+  title            String
+  description      String           @default("")
+  status           TaskStatus       @default(TODO)
+  priority         TaskPriority     @default(MEDIUM)
+  assigneeIds      String[]
+  milestone        String?
+  dueDate          DateTime?        @db.Timestamptz
+  createdAt        DateTime         @default(now()) @db.Timestamptz
+  updatedAt        DateTime         @updatedAt @db.Timestamptz
+
+  workspace        Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  dependsOn        TaskDependency[] @relation("DependentTask")
+  blocking         TaskDependency[] @relation("BlockingTask")
+
+  @@index([workspaceId, status])
+}
+
+model TaskDependency {
+  id             String @id @default(uuid()) @db.Uuid
+  taskId         String @db.Uuid
+  dependsOnId    String @db.Uuid
+  dependencyType String @default("FINISH_TO_START")
+
+  task           Task   @relation("DependentTask", fields: [taskId], references: [id], onDelete: Cascade)
+  dependsOn      Task   @relation("BlockingTask", fields: [dependsOnId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, dependsOnId])
+}
+
+model ContributionRecord {
+  id           String               @id @default(uuid()) @db.Uuid
+  projectId    String               @db.Uuid
+  userId       String               @db.Uuid
+  taskId       String?              @db.Uuid
+  category     ContributionCategory
+  title        String
+  evidenceUrl  String?
+  evidenceNote String
+  peerFeedback String?
+  disputeState String               @default("NONE")
+  createdAt    DateTime             @default(now()) @db.Timestamptz
+
+  project      Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, userId])
+}
+
+// ==================== DOMAIN 9 & 10: MESSAGING & CALLING ====================
+
+model Conversation {
+  id          String            @id @default(uuid()) @db.Uuid
+  userAId     String            @db.Uuid
+  userBId     String            @db.Uuid
+  isRequest   Boolean           @default(false)
+  createdAt   DateTime          @default(now()) @db.Timestamptz
+  messages    PersonalMessage[]
+
+  @@unique([userAId, userBId])
+}
+
+model PersonalMessage {
+  id              String       @id @default(uuid()) @db.Uuid
+  conversationId  String       @db.Uuid
+  senderId        String       @db.Uuid
+  clientMessageId String       @unique
+  type            MessageType  @default(TEXT)
+  body            String
+  createdAt       DateTime     @default(now()) @db.Timestamptz
+
+  conversation    Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+model ProjectGroup {
+  id         String         @id @default(uuid()) @db.Uuid
+  projectId  String         @db.Uuid
+  name       String
+  isDefault  Boolean        @default(false)
+  createdAt  DateTime       @default(now()) @db.Timestamptz
+
+  project    Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  messages   GroupMessage[]
+}
+
+model GroupMessage {
+  id              String       @id @default(uuid()) @db.Uuid
+  groupId         String       @db.Uuid
+  senderId        String       @db.Uuid
+  clientMessageId String       @unique
+  body            String
+  isPinned        Boolean      @default(false)
+  isAnnouncement  Boolean      @default(false)
+  createdAt       DateTime     @default(now()) @db.Timestamptz
+
+  group           ProjectGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, createdAt])
+}
+
+model CallSession {
+  id            String    @id @default(uuid()) @db.Uuid
+  scopeType     String    // PERSONAL | PROJECT_GROUP
+  scopeId       String    @db.Uuid
+  mediaMode     String    // AUDIO | VIDEO
+  hostId        String    @db.Uuid
+  startedAt     DateTime  @default(now()) @db.Timestamptz
+  endedAt       DateTime? @db.Timestamptz
+  durationSecs  Int       @default(0)
+}
+
+// ==================== DOMAIN 11, 12, 13: COMMUNITIES, OPPORTUNITIES & ORGANIZATIONS ====================
+
+model Community {
+  id          String              @id @default(uuid()) @db.Uuid
+  slug        String              @unique
+  name        String
+  description String
+  visibility  CommunityVisibility @default(PUBLIC)
+  rulesJson   Json                @default("[]")
+  createdAt   DateTime            @default(now()) @db.Timestamptz
+}
+
+model Organization {
+  id          String           @id @default(uuid()) @db.Uuid
+  slug        String           @unique
+  name        String
+  type        OrganizationType
+  verified    Boolean          @default(false)
+  website     String?
+  description String           @default("")
+  createdAt   DateTime         @default(now()) @db.Timestamptz
+
+  opportunities Opportunity[]
+}
+
+model Opportunity {
+  id                String              @id @default(uuid()) @db.Uuid
+  organizationId    String              @db.Uuid
+  title             String
+  category          OpportunityCategory
+  location          String
+  remote            Boolean             @default(true)
+  compensation      String?
+  requiredSkills    String[]
+  isExternal        Boolean             @default(false)
+  externalApplyUrl  String?
+  deadlineAt        DateTime?           @db.Timestamptz
+  createdAt         DateTime            @default(now()) @db.Timestamptz
+
+  organization      Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+// ==================== DOMAIN 15, 16, 17, 18, 19, 21, 22, 24 ====================
+
+model VerificationApplication {
+  id            String           @id @default(uuid()) @db.Uuid
+  userId        String           @db.Uuid
+  type          VerificationType
+  evidenceKey   String           // Private storage reference key — reviewer-only access
+  status        String           @default("PENDING")
+  reviewerId    String?          @db.Uuid
+  reviewNote    String?
+  expiresAt     DateTime?        @db.Timestamptz
+  createdAt     DateTime         @default(now()) @db.Timestamptz
+
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  category     String
+  title        String
+  body         String
+  isSecurity   Boolean  @default(false)
+  readAt       DateTime? @db.Timestamptz
+  createdAt    DateTime @default(now()) @db.Timestamptz
+
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt(sort: Desc)])
+}
+
+model Portfolio {
+  id          String          @id @default(uuid()) @db.Uuid
+  userId      String          @unique @db.Uuid
+  customSlug  String          @unique
+  visibility  VisibilityLevel @default(PUBLIC)
+  theme       String          @default("ARCHITECTURAL_LIGHT")
+  sectionsJson Json           @default("[]")
+  updatedAt   DateTime        @updatedAt @db.Timestamptz
+
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model SkillAssessment {
+  id              String   @id @default(uuid()) @db.Uuid
+  slug            String   @unique
+  title           String
+  skillName       String
+  mode            String   // MCQ | PRACTICAL | CODING
+  durationMinutes Int
+  passingScore    Int
+  questionsJson   Json
+}
+
+model CodingSession {
+  id         String   @id @default(uuid()) @db.Uuid
+  projectId  String   @db.Uuid
+  title      String
+  language   String   @default("typescript")
+  content    String   @default("")
+  version    Int      @default(1)
+  updatedAt  DateTime @updatedAt @db.Timestamptz
+
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorId     String   @db.Uuid
+  action      String
+  targetType  String
+  targetId    String
+  metadataJson Json    @default("{}")
+  createdAt   DateTime @default(now()) @db.Timestamptz
+
+  actor       User     @relation(fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([targetType, targetId, createdAt(sort: Desc)])
+}
+
+model ConsentRecord {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  purpose      String
+  granted      Boolean
+  policyVersion String
+  recordedAt   DateTime @default(now()) @db.Timestamptz
+
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model DomainEventOutbox {
+  id            String    @id @default(uuid()) @db.Uuid
+  eventName     String
+  aggregateType String
+  aggregateId   String
+  payloadJson   Json
+  processedAt   DateTime? @db.Timestamptz
+  createdAt     DateTime  @default(now()) @db.Timestamptz
+
+  @@index([processedAt, createdAt])
+}
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  DEAD_LETTER
+}
+
+enum MediaScanStatus {
+  PENDING_SCAN
+  CLEAN
+  QUARANTINED
+  REJECTED
+}
+
+model ScheduledJob {
+  id             String    @id @default(uuid()) @db.Uuid
+  jobType        String
+  idempotencyKey String    @unique
+  payloadJson    Json
+  runAt          DateTime  @db.Timestamptz
+  status         JobStatus @default(PENDING)
+  attempts       Int       @default(0)
+  maxAttempts    Int       @default(5)
+  lockedAt       DateTime? @db.Timestamptz
+  completedAt    DateTime? @db.Timestamptz
+  lastError      String?
+  createdAt      DateTime  @default(now()) @db.Timestamptz
+  updatedAt      DateTime  @updatedAt @db.Timestamptz
+
+  @@index([status, runAt])
+}
+
+model MediaAsset {
+  id           String          @id @default(uuid()) @db.Uuid
+  ownerId      String          @db.Uuid
+  storageKey   String          @unique
+  purpose      String
+  declaredMime String
+  verifiedMime String
+  sizeBytes    Int
+  sha256Hex    String
+  scanStatus   MediaScanStatus @default(PENDING_SCAN)
+  createdAt    DateTime        @default(now()) @db.Timestamptz
+  updatedAt    DateTime        @updatedAt @db.Timestamptz
+
+  @@index([ownerId, createdAt(sort: Desc)])
+  @@index([scanStatus])
+}
+

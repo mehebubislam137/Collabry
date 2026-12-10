@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>COLLABRY — Professional Networking &amp; Project Collaboration</title>
+    <meta
+      name="description"
+      content="Global professional networking, career development, and project collaboration ecosystem connecting discovery, teams, workspaces, verified contributions, and portfolios."
+    />
+    <meta property="og:title" content="COLLABRY — Professional Networking &amp; Project Collaboration" />
+    <meta
+      property="og:description"
+      content="Discover collaborators, recruit teams, organize project workspaces, track evidence-based contributions, and showcase your portfolio."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      (function () {
+        try {
+          var pref = window.localStorage.getItem('collabry_theme');
+          var isDark =
+            pref === 'dark' ||
+            ((pref === 'system' || !pref) &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (isDark) {
+            document.documentElement.classList.add('dark');
+          } else {
+            document.documentElement.classList.remove('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="antialiased">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
